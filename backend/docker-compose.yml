@@ -1,0 +1,14 @@
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: asra-redis
+    ports:
+      - "6379:6379"
+    command: redis-server --notify-keyspace-events Ex
+    volumes:
+      - redis-data:/data
+    restart: unless-stopped
+
+volumes:
+  redis-data:
+

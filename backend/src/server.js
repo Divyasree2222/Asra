@@ -1,9 +1,9 @@
 import { app } from "./app.js";
-import connectDB from "./db/config.js";
+import connectDB from "./config/db.js";
 import dotenv from "dotenv";
 
 dotenv.config({
-  path: "../.env"
+  path: "./.env"
 })
 
 const port = process.env.PORT || 3000
