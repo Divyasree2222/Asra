@@ -89,7 +89,6 @@ export const verifyBranchStaffJWT = asyncHandler(async (req, _res, next) => {
   }
 
   req.staff = staff;
-  req.branchId = decoded.branchId;
   next();
 });
 

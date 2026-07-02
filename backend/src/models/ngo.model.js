@@ -33,7 +33,7 @@ const ngoSchema = new mongoose.Schema({
     enum: ["pending", "approved", "rejected"],
     default: "pending",
   },
-  documentPath: {
+  ngoDocument: {
     type: String,
   },
   refreshToken: {

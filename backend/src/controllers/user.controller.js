@@ -99,6 +99,7 @@ const verifyOtp = asyncHandler(async (req, res) => {
   return res
     .status(200)
     .cookie("refreshToken", refreshToken, cookieOptions)
+    .cookie("accessToken", accessToken, cookieOptions)
     .json(
       new ApiResponse(
         200,
@@ -134,6 +135,7 @@ const refreshAccessToken = asyncHandler(async (req, res) => {
   return res
     .status(200)
     .cookie("refreshToken", newRefreshToken, cookieOptions)
+    .cookie("accessToken", accessToken, cookieOptions)
     .json(new ApiResponse(200, { accessToken }, "Access token refreshed"));
 });
 
@@ -144,6 +146,7 @@ const logout = asyncHandler(async (req, res) => {
   return res
     .status(200)
     .clearCookie("refreshToken", cookieOptions)
+    .clearCookie("accessToken", cookieOptions)
     .json(new ApiResponse(200, {}, "Logged out successfully"));
 });
 

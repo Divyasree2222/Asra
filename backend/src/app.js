@@ -24,8 +24,13 @@ app.use(cookieParser())
 //routes declaration
 
 import userRouter from "./routes/user.routes.js";
+import ngoRouter from "./routes/ngo.routes.js";
+import BranchStaffRouter from "./routes/branchStaff.routes.js";
+
 
 app.use("/api/v1/user", userRouter);
+app.use("/api/v1/ngo", ngoRouter);
+app.use("/api/v1/branchStaff", BranchStaffRouter);
 
 
 
