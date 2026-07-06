@@ -26,6 +26,7 @@ const branchSchema = new mongoose.Schema({
   },
   city: {
     type: String,
+    required: true,
   },
   district: {
     type: String,
@@ -35,6 +36,7 @@ const branchSchema = new mongoose.Schema({
   },
   contactNumber: {
     type: String,
+    required: true,
   },
   foodStatus: {
     type: String,
@@ -44,9 +46,13 @@ const branchSchema = new mongoose.Schema({
   statusUpdatedAt: {
     type: Date,
   },
+  isOpen: {
+    type: Boolean,
+    default: false,
+  },
   isActive: {
     type: Boolean,
-    default: true,
+    default: false,
   },
 });
 

@@ -34,7 +34,20 @@ const dangerZoneSchema = new mongoose.Schema({
     ref: "BranchStaff",
     required: true,
   },
-});
+  isActive: {
+    type: Boolean,
+    default: true,
+  },
+  resolvedByStaff: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "BranchStaff",
+    default: null,
+  },
+  resolvedAt: {
+    type: Date,
+    default: null,
+  },
+}, { timestamps: true });
 
 dangerZoneSchema.index({ location: "2dsphere" });
 

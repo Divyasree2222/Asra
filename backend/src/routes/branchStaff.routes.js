@@ -9,11 +9,14 @@ import {
   verifyPasswordResetOtp,
   toggleMemberStatus,
   ngoToggleStaffStatus,
+  transferBranchStaff,
+  assignBranchLead
 } from "../controllers/branchStaff.controller.js";
 import {
   verifyBranchStaffJWT,
   verifyNgoJWT,
   verifyRole,
+  requireApprovedNgo
 } from "../middlewares/auth.middleware.js";
 
 const router = Router();
@@ -35,6 +38,8 @@ router
   .put(verifyBranchStaffJWT, verifyRole("lead"), toggleMemberStatus);
 
 // NGO-authenticated routes 
-router.route("/:staffId/status").put(verifyNgoJWT, ngoToggleStaffStatus);
+router.route("/:staffId/status").put(verifyNgoJWT, requireApprovedNgo, ngoToggleStaffStatus);
+router.route("/:staffId/transfer").put(verifyNgoJWT, requireApprovedNgo, transferBranchStaff);
+router.route("/branches/:branchId/lead").post(verifyNgoJWT, requireApprovedNgo, assignBranchLead);
 
 export default router;

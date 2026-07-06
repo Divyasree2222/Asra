@@ -75,7 +75,7 @@ export const verifyBranchStaffJWT = asyncHandler(async (req, _res, next) => {
 
   let decoded;
   try {
-    decoded = jwt.verify(token, process.env.BRANCH_JWT_ACCESS_SECRET);
+    decoded = jwt.verify(token, process.env.BRANCH_STAFF_JWT_ACCESS_SECRET);
   } catch (err) {
     throw new ApiError(401, "Invalid or expired token");
   }
@@ -86,6 +86,11 @@ export const verifyBranchStaffJWT = asyncHandler(async (req, _res, next) => {
   //check staffs branch id, what if the staff is on other branch
   if (String(staff.branchId) !== String(decoded.branchId)) {
     throw new ApiError(401, "Invalid access token");
+  }
+
+  const branch = await Branch.findById(staff.branchId);
+  if (!branch || !branch.isActive) {
+    throw new ApiError(401, "Branch is not active");
   }
 
   req.staff = staff;

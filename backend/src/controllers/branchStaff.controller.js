@@ -27,16 +27,48 @@ const generateRandomPassword = () =>
 const generateAccessToken = (staff) =>
   jwt.sign(
     { _id: staff._id, branchId: staff.branchId, role: staff.role },
-    process.env.BRANCH_JWT_ACCESS_SECRET,
-    { expiresIn: process.env.BRANCH_JWT_ACCESS_EXPIRY || "1h" }
+    process.env.BRANCH_STAFF_JWT_ACCESS_SECRET,
+    { expiresIn: process.env.BRANCH_STAFF_JWT_ACCESS_EXPIRY || "1h" }
   );
 
 const generateRefreshToken = (staff) =>
   jwt.sign(
     { _id: staff._id, branchId: staff.branchId, role: staff.role },
-    process.env.BRANCH_JWT_REFRESH_SECRET,
-    { expiresIn: process.env.BRANCH_JWT_REFRESH_EXPIRY || "30d" }
+    process.env.BRANCH_STAFF_JWT_REFRESH_SECRET,
+    { expiresIn: process.env.BRANCH_STAFF_JWT_REFRESH_EXPIRY || "30d" }
   );
+
+const leadAssigner = async(phone, name, branchId) => {
+    const existingStaff = await BranchStaff.findOne({ phone });
+    if (existingStaff && String(existingStaff.branchId) !== String(branchId)) {
+      throw new ApiError(409, "This phone number is already registered to a different branch");
+    }
+
+    const password = generateRandomPassword();
+
+    let lead;
+    if (existingStaff) {
+      existingStaff.role = "lead";
+      existingStaff.isActive = true;
+      existingStaff.refreshToken = undefined;
+      if (name) existingStaff.name = name;
+      await existingStaff.save();
+      lead = existingStaff;
+    } else {
+      // Brand new staff record, created directly as lead.
+      lead = await BranchStaff.create({
+        name: name || "Branch Lead",
+        phone,
+        password,
+        branchId,
+        role: "lead",
+      });
+
+      // TODO: replace with Twilio SMS. Stubbed for now.
+      console.log(`[STAFF CREDENTIALS STUB] phone=${phone} password=${password}`);
+    }
+    return lead;
+}
 
 
 const loginStaff = asyncHandler(async (req, res) => {
@@ -79,7 +111,7 @@ const refreshAccessToken = asyncHandler(async (req, res) => {
 
   let decoded;
   try {
-    decoded = jwt.verify(incomingRefreshToken, process.env.BRANCH_JWT_REFRESH_SECRET);
+    decoded = jwt.verify(incomingRefreshToken, process.env.BRANCH_STAFF_JWT_REFRESH_SECRET);
   } catch (err) {
     throw new ApiError(401, "Invalid or expired refresh token");
   }
@@ -260,9 +292,16 @@ const toggleMemberStatus = asyncHandler(async (req, res) => {
 
   target.isActive = isActive;
   if (!isActive) {
-    // Kill any live session immediately rather than waiting for access
-    // token expiry (up to 1 hour).
     target.refreshToken = undefined;
+
+    const remainingActiveStaff = await BranchStaff.countDocuments({
+      branchId: target.branchId,
+      isActive: true,
+      _id: {$ne: target._id}
+    });
+    if(remainingActiveStaff === 0){
+      await Branch.findByIdAndUpdate(target.branchId, {isOpen: false});
+    }
   }
   await target.save();
 
@@ -299,6 +338,16 @@ const ngoToggleStaffStatus = asyncHandler(async (req, res) => {
   target.isActive = isActive;
   if (!isActive) {
     target.refreshToken = undefined;
+
+    const remainingActiveStaff = await BranchStaff.countDocuments({
+      branchId: target.branchId,
+      isActive: true,
+      _id: { $ne: target._id }
+    });
+    
+    if(remainingActiveStaff === 0){
+      await Branch.findByIdAndUpdate(target.branchId, { isOpen: false });
+    }
   }
   await target.save();
 
@@ -327,7 +376,6 @@ const assignBranchLead = asyncHandler(async (req, res) => {
     throw new ApiError(403, "Cannot modify a branch outside your own organization");
   }
 
-  // Enforce explicit two-step: deactivate old lead first, then assign new one.
   const currentLead = await BranchStaff.findOne({
     branchId,
     role: "lead",
@@ -340,43 +388,67 @@ const assignBranchLead = asyncHandler(async (req, res) => {
     );
   }
 
-  // Phone must not already be registered to a different branch.
-  const existingStaff = await BranchStaff.findOne({ phone });
-  if (existingStaff && String(existingStaff.branchId) !== String(branchId)) {
-    throw new ApiError(409, "This phone number is already registered to a different branch");
-  }
-
-  const password = generateRandomPassword();
-
-  let lead;
-  if (existingStaff) {
-    // Promote the existing member on this branch.
-    // Password intentionally not changed on promotion.
-    existingStaff.role = "lead";
-    existingStaff.isActive = true;
-    existingStaff.refreshToken = undefined;
-    if (name) existingStaff.name = name;
-    await existingStaff.save();
-    lead = existingStaff;
-  } else {
-    // Brand new staff record, created directly as lead.
-    lead = await BranchStaff.create({
-      name: name || "Branch Lead",
-      phone,
-      password,
-      branchId,
-      role: "lead",
-    });
-
-    // TODO: replace with Twilio SMS. Stubbed for now.
-    console.log(`[STAFF CREDENTIALS STUB] phone=${phone} password=${password}`);
-  }
+  const lead = await leadAssigner(phone, name, branchId);
 
   const safeLead = await BranchStaff.findById(lead._id).select("-password -refreshToken");
 
   return res
     .status(200)
     .json(new ApiResponse(200, safeLead, "Branch lead assigned successfully"));
+});
+
+
+const transferBranchStaff = asyncHandler(async (req, res) => {
+  const { staffId } = req.params;
+  const { targetBranchId } = req.body;
+
+  if (!targetBranchId) throw new ApiError(400, "Target branch ID is required");
+
+  const staff = await BranchStaff.findById(staffId);
+  if (!staff) throw new ApiError(404, "Staff account not found");
+
+  if (!staff.isActive) {
+    throw new ApiError(404, "Staff account not found"); // treated as out-of-scope, not a distinct error state
+  }
+
+  if (String(staff.branchId) === String(targetBranchId)) {
+    throw new ApiError(400, "Staff is already assigned to this branch");
+  }
+
+  const [currentBranch, targetBranch] = await Promise.all([
+    Branch.findById(staff.branchId),
+    Branch.findById(targetBranchId),
+  ]);
+
+  if (!targetBranch) throw new ApiError(404, "Target branch not found");
+
+  if (
+    !currentBranch ||
+    String(currentBranch.ngoId) !== String(req.ngo._id) ||
+    String(targetBranch.ngoId) !== String(req.ngo._id)
+  ) {
+    throw new ApiError(403, "Cannot transfer staff outside your own organization");
+  }
+
+  staff.branchId = targetBranchId;
+  staff.role = "member";
+  staff.refreshToken = undefined;
+  await staff.save();
+
+  const remainingActiveStaffAtOrigin = await BranchStaff.countDocuments({
+    branchId: originalBranchId,
+    isActive: true,
+  });
+
+  if (remainingActiveStaffAtOrigin === 0) {
+    await Branch.findByIdAndUpdate(originalBranchId, { isOpen: false });
+  }
+
+  const safeStaff = await BranchStaff.findById(staff._id).select("-password -refreshToken");
+
+  return res
+    .status(200)
+    .json(new ApiResponse(200, safeStaff, "Staff transferred successfully"));
 });
 
 export {
@@ -390,4 +462,6 @@ export {
   toggleMemberStatus,
   ngoToggleStaffStatus,
   assignBranchLead,
+  leadAssigner,
+  transferBranchStaff
 };
